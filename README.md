@@ -1,5 +1,7 @@
 # CorridorKey
 
+> **Fork production notes:** This fork includes a documented RTX 5090 character-video workflow with adaptive medium/strong edge despill and web-runtime packaging. See [角色视频生产流程（中文）](docs/PRODUCTION_WORKFLOW_ZH.md). The helper script is [`scripts/package_adaptive_web_assets.py`](scripts/package_adaptive_web_assets.py).
+
 
 https://github.com/user-attachments/assets/1fb27ea8-bc91-4ebc-818f-5a3b5585af08
 
