@@ -1,0 +1,159 @@
+# 牵手视频 CorridorKey 批次交接
+
+## 交接结论
+
+截至 2026-08-06 22:40 CST，本批牵手视频的 **CorridorKey 模型推理已经完成**：
+
+| 项目 | 结果 |
+|---|---:|
+| 本批输入视频 | 56 条 |
+| AlphaHint 总帧数 | 6,799 帧 |
+| FG 总帧数 | 6,799 帧 |
+| Matte 总帧数 | 6,799 帧 |
+| FG 完整 | 56 条 |
+| Matte 完整 | 56 条 |
+| 合成预览 MP4 | 56 条 |
+| 帧数不一致 | 0 条 |
+| 推理报错 | 0 条 |
+| 推理结束时间 | 2026-08-06 17:03:07 CST |
+
+这里的“完成”指每条视频均已生成 CorridorKey 的前景 EXR 和 Alpha EXR。**新的前端可直接使用版本尚未整批封装**，因此不能把本批状态理解为 Packed MP4、透明 WebP 已经全部交付。
+
+## 开发机和主目录
+
+- 开发机：`tzd-ali-sh-dev-all-gpu-1`
+- 登录方式：通过 `dujinxuan@relay.bilibili.co` 跳板机连接
+- CorridorKey 工作目录：
+
+```text
+/data/yanye_matting/experiments/corridorkey_ab_20260805/CorridorKey
+```
+
+- 本批 56 条视频的结果根目录：
+
+```text
+/data/yanye_matting/experiments/corridorkey_ab_20260805/CorridorKey/ClipsForInference
+```
+
+复核时该目录总占用约 `84G`。
+
+## 原始视频位置
+
+原始素材位于：
+
+```text
+/data/yanye_matting/work/<clip-id>/main_video.mp4
+```
+
+每条 CorridorKey 任务目录中的 `Input.mp4` 是指向原始视频的软链接。例如：
+
+```text
+ClipsForInference/hold_hand_4001859418cd49ce85968b9784058cd6_20260730/Input.mp4
+  -> /data/yanye_matting/work/hold_hand_4001859418cd49ce85968b9784058cd6_20260730/main_video.mp4
+```
+
+不要移动或删除 `/data/yanye_matting/work` 下的源视频，否则这些软链接会失效。
+
+## 单条视频的目录结构
+
+```text
+ClipsForInference/<clip-id>/
+├── Input.mp4                         # 指向原始视频的软链接
+├── AlphaHint/                        # BiRefNet 粗遮罩 PNG 序列
+├── VideoMamaMaskHint/                # 中间提示目录
+└── Output/
+    ├── FG/                           # CorridorKey straight foreground EXR
+    ├── Matte/                        # CorridorKey Alpha EXR
+    ├── Comp/                         # 上游预览合成帧
+    ├── Processed/                    # 上游中间结果
+    └── <clip-id>_comp.mp4             # 上游合成预览
+```
+
+真正用于后续打包的是：
+
+```text
+Output/FG/*.exr
+Output/Matte/*.exr
+```
+
+`<clip-id>_comp.mp4` 只是快速验收预览，不带可供前端采样的独立 Alpha，不应直接作为透明视频交付。
+
+## 新旧成品不要混用
+
+服务器上已有历史算法 `v3` 成品，例如：
+
+```text
+/data/yanye_matting/outputs/bond-matting/<clip-id>/v3/
+├── main_video_alpha_packed_v3.mp4
+├── main_video_alpha_animation_v3.webp
+├── frame_001_v3.webp
+└── manifest.json
+```
+
+这些文件是旧的 `bond_matting_v4 / v3` 流程，不是本次 CorridorKey 批次产物。历史 `manifest.json` 中还可能保留 `/home/dev/...` 路径；实际读取时以 `/data/yanye_matting/...` 为准。
+
+为避免覆盖旧版本，本次 CorridorKey 最终成品建议写到独立目录：
+
+```text
+/data/yanye_matting/outputs/bond-matting/<clip-id>/corridorkey_adaptive_v1/
+```
+
+建议每条最终包含：
+
+```text
+main_video_alpha_packed_corridorkey.mp4
+main_video_alpha_animation_corridorkey.webp
+frame_001_corridorkey.webp
+residual_green_score.json
+manifest.json
+```
+
+## 最终封装方法
+
+封装脚本位于本 Fork：
+
+```text
+scripts/package_adaptive_web_assets.py
+```
+
+GitHub：
+
+- Fork：<https://github.com/chancie1010/CorridorKey>
+- 当前生产化 PR：<https://github.com/chancie1010/CorridorKey/pull/1>
+
+单条示例：
+
+```bash
+uv run python scripts/package_adaptive_web_assets.py \
+  --clip-dir "ClipsForInference/<clip-id>" \
+  --source-video "ClipsForInference/<clip-id>/Input.mp4" \
+  --output-dir "/data/yanye_matting/outputs/bond-matting/<clip-id>/corridorkey_adaptive_v1"
+```
+
+脚本默认使用中档边缘去绿；检测到残余绿色超过阈值时自动切换强档，并把判定依据写入 `residual_green_score.json`。
+
+## 接手验收命令
+
+在开发机执行：
+
+```bash
+BASE=/data/yanye_matting/experiments/corridorkey_ab_20260805/CorridorKey/ClipsForInference
+
+find "$BASE" -mindepth 1 -maxdepth 1 -type d | wc -l
+find "$BASE" -mindepth 3 -maxdepth 3 -path '*/AlphaHint/*.png' | wc -l
+find "$BASE" -mindepth 4 -maxdepth 4 -path '*/Output/FG/*.exr' | wc -l
+find "$BASE" -mindepth 4 -maxdepth 4 -path '*/Output/Matte/*.exr' | wc -l
+find "$BASE" -mindepth 3 -maxdepth 3 -name '*_comp.mp4' | wc -l
+```
+
+上述五组核心期望值依次是 `56`、`6799`、`6799`、`6799`、`56`。
+
+仅比较全批总帧数不足以发现单条错配。正式交付前仍应逐目录比较 `AlphaHint`、`Output/FG` 和 `Output/Matte` 的文件数。本次复核结果为 56 条全部相等、0 条错配。
+
+## 存储注意事项
+
+- 本批原始 EXR 约占 `84G`，不要在完成最终封装和抽查前删除。
+- `FG`、`Matte` 是重做不同去绿强度和输出格式的母版，应优先保留。
+- 最终封装必须写入新版本目录，不要覆盖现有 `v3`。
+- Packed MP4 和透明 WebP 全批验收通过后，再决定是否归档 `Comp`、`Processed` 和 AlphaHint。
+- CorridorKey 的许可证并非普通宽松开源许可证，商业软件集成、收费推理服务等场景需再次核对仓库 `LICENSE`。
