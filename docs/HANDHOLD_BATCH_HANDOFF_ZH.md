@@ -21,7 +21,16 @@
 
 ### 2026-08-10 最终封装任务
 
-全批自适应去绿与运行时资产封装已于 2026-08-10 启动：
+全批自适应去绿与运行时资产封装已于 2026-08-10 完成：
+
+| 项目 | 结果 |
+|---|---:|
+| 批次总数 | 56 条 |
+| 本次新完成 | 55 条 |
+| 复用既有完整结果 | 1 条 |
+| 失败 | 0 条 |
+| 完成时间 | 2026-08-10 14:50:12 CST |
+| 封装耗时 | 2,217.811 秒 |
 
 ```text
 tmux session: corridor_hand_package_20260810
@@ -29,7 +38,30 @@ log: /data/yanye_matting/experiments/corridorkey_ab_20260805/corridor_hand_packa
 summary: /data/yanye_matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
 ```
 
-任务可断点续跑；已经存在且通过 manifest 完整性检查的目录会自动跳过。接手时先读取汇总 JSON，不要仅凭 `tmux` 会话是否存在判断成功。
+任务支持断点续跑；已经存在且通过 manifest 完整性检查的目录会自动跳过。接手时先读取汇总 JSON，不要仅凭 `tmux` 会话是否存在判断成功。
+
+## NAS 正式交付位置
+
+长期使用的正式产物已经从开发机同步到可写阿里云 NAS。后续 App 接入、跨机器交接和长期保留均以 NAS 为准：
+
+```text
+/data/nas/tuzidong-video-matting/outputs/bond-matting/
+```
+
+对应 NFS 挂载：
+
+```text
+0322204wbddcx0xs679-bqs12.cn-shanghai.nas.aliyuncs.com:/
+  -> /data/nas
+```
+
+NAS 迁移校验结果：`1,828` 个文件、`488` 个目录、`32,518,840,604` 字节；源端与 NAS 全量元数据差异为 `0`，批次汇总及分布抽取的 MP4/WebP SHA-256 均一致。
+
+开发机上的下列目录只视为临时计算缓存，不得作为唯一交付位置：
+
+```text
+/data/yanye_matting/outputs/bond-matting/
+```
 
 ## 开发机和主目录
 
@@ -104,10 +136,10 @@ Output/Matte/*.exr
 
 这些文件是旧的 `bond_matting_v4 / v3` 流程，不是本次 CorridorKey 批次产物。历史 `manifest.json` 中还可能保留 `/home/dev/...` 路径；实际读取时以 `/data/yanye_matting/...` 为准。
 
-为避免覆盖旧版本，本次 CorridorKey 最终成品建议写到独立目录：
+为避免覆盖旧版本，本次 CorridorKey 最终成品在 NAS 中写到独立目录：
 
 ```text
-/data/yanye_matting/outputs/bond-matting/<clip-id>/corridorkey_adaptive_v1/
+/data/nas/tuzidong-video-matting/outputs/bond-matting/<clip-id>/corridorkey_adaptive_v1/
 ```
 
 建议每条最终包含：
@@ -139,7 +171,7 @@ GitHub：
 uv run python scripts/package_adaptive_web_assets.py \
   --clip-dir "ClipsForInference/<clip-id>" \
   --source-video "ClipsForInference/<clip-id>/Input.mp4" \
-  --output-dir "/data/yanye_matting/outputs/bond-matting/<clip-id>/corridorkey_adaptive_v1"
+  --output-dir "/data/nas/tuzidong-video-matting/outputs/bond-matting/<clip-id>/corridorkey_adaptive_v1"
 ```
 
 脚本默认使用中档边缘去绿；检测到残余绿色超过阈值时自动切换强档，并把判定依据写入 `residual_green_score.json`。
@@ -149,14 +181,14 @@ uv run python scripts/package_adaptive_web_assets.py \
 ```bash
 python scripts/package_adaptive_web_batch.py \
   --clips-root /data/yanye_matting/experiments/corridorkey_ab_20260805/CorridorKey/ClipsForInference \
-  --output-root /data/yanye_matting/outputs/bond-matting \
+  --output-root /data/nas/tuzidong-video-matting/outputs/bond-matting \
   --variant corridorkey_adaptive_v1
 ```
 
 进度与最终汇总写入：
 
 ```text
-/data/yanye_matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
+/data/nas/tuzidong-video-matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
 ```
 
 ## 接手验收命令
@@ -181,6 +213,8 @@ find "$BASE" -mindepth 3 -maxdepth 3 -name '*_comp.mp4' | wc -l
 
 - 本批原始 EXR 约占 `84G`，不要在完成最终封装和抽查前删除。
 - `FG`、`Matte` 是重做不同去绿强度和输出格式的母版，应优先保留。
+- 大体积、长期使用、跨机器访问或需要交接的资源必须存 NAS；开发机磁盘仅用于临时计算与缓存。
+- App 接入和交接只引用 `/data/nas/tuzidong-video-matting/outputs/bond-matting/`，不要引用开发机缓存路径。
 - 最终封装必须写入新版本目录，不要覆盖现有 `v3`。
 - Packed MP4 和透明 WebP 全批验收通过后，再决定是否归档 `Comp`、`Processed` 和 AlphaHint。
 - CorridorKey 的许可证并非普通宽松开源许可证，商业软件集成、收费推理服务等场景需再次核对仓库 `LICENSE`。
