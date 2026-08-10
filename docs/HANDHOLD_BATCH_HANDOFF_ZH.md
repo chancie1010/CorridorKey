@@ -80,6 +80,51 @@ NAS 迁移校验结果：`1,828` 个文件、`488` 个目录、`32,518,840,604` 
 | 发布错误 | 0 |
 | CBT OSS bucket | `tzd-ali-sh-prod-all-oss` |
 
+### 2026-08-10 两个补丁与最终 58 条审计
+
+基础 release 的 56 条发布完成后，又发现两条没有进入基础批次的正式素材：
+
+| 角色 | 原因 | 修正结果 |
+|---|---|---|
+| 江逾白 | 已人工验收的 CorridorKey 成品只在 `corridorkey/`，没有进入基础批次的 `corridorkey_adaptive_v1/` 和发布清单 | 原文件无重编码提升到标准目录，并通过 Patch 1 切换 CBT 绑定 |
+| 凯厄斯 | 仍是公开剧本中的 `ready` 角色，但源视频当时没有被加入 CorridorKey 的 56 条输入目录 | 补跑 121 帧 CorridorKey 推理、自适应去绿与封装，并通过 Patch 2 切换 CBT 绑定 |
+
+江逾白标准成品：
+
+```text
+/data/nas/tuzidong-video-matting/outputs/bond-matting/hold_hand_0d04e232f1df452083a69598c162f015_20260730/corridorkey_adaptive_v1/
+Packed SHA-256: d5a8b26ef4702455ba7443b536766d6fb59abef63ac02bc9b9be49b0580f3b48
+```
+
+凯厄斯标准成品：
+
+```text
+/data/nas/tuzidong-video-matting/outputs/bond-matting/hold_hand_0b546f819dc749659c3962ec7cfe966a_20260730/corridorkey_adaptive_v1/
+Packed SHA-256: 3052f341a3f406274aaf4a6b8157336ab6bee3cef0d86d4b612b93e32807a778
+```
+
+凯厄斯封装结果为 2160×1920、24 fps、121 帧、5.042 秒。残绿评分的 `weighted_mean_255=1.1091`、`p95_255=2.7272`、`fraction_over_8_255=0.001904`，因此自动保留默认中档去绿，没有触发强档。
+
+两条独立补丁 release：
+
+```text
+/data/nas/tuzidong-video-matting/releases/cbt/handhold/corridorkey-adaptive-v1-20260810-patch1-jiangyubai/
+/data/nas/tuzidong-video-matting/releases/cbt/handhold/corridorkey-adaptive-v1-20260810-patch2-kaios/
+```
+
+上述逻辑路径在开发环境 NAS 和 CBT NAS 上各有一份；完整 5 文件母版在开发环境 NAS，CBT NAS 至少保存正式 Packed MP4、发布清单、回滚绑定和验收报告。最终联合审计以基础 release 56 条、Patch 1 一条、Patch 2 一条组成正式清单：
+
+| 最终审计项 | 结果 |
+|---|---:|
+| 正式牵手角色 | 58 |
+| CBT 数据库 SHA 与 release 一致 | 58 / 58 |
+| CBT `touch-config` 实时返回 SHA 与 release 一致 | 58 / 58 |
+| 正式清单外的历史记录 | 2 |
+
+两条清单外记录都已经没有对应的 `characters` 行，属于“他是龙”已删角色留下的历史孤儿资产；正常角色目录不会引用它们。为保留恢复能力，本次没有删除旧数据库记录或旧 OSS 对象。完整逐角色审计位于 Patch 2 的 `formal_inventory_audit_20260810.json`。
+
+注意：本次替换的是 App 正常场景合成使用的 `interaction_video/hold_hand`（RGB+Alpha Packed MP4）。`interaction_opaque_video/hold_hand` 是没有场景背景时的独立降级素材，江逾白和凯厄斯的旧 opaque fallback 暂时保留；不能把左右分屏 Packed MP4 直接写进 opaque 槽位。正常带背景的牵手场景会走新 Alpha 资产。
+
 OSS 使用内容寻址对象：
 
 ```text
