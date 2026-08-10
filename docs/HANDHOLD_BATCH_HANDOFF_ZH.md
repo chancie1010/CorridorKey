@@ -35,7 +35,8 @@
 ```text
 tmux session: corridor_hand_package_20260810
 log: /data/yanye_matting/experiments/corridorkey_ab_20260805/corridor_hand_package_20260810.log
-summary: /data/yanye_matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
+historical dev summary (removed after NAS verification): /data/yanye_matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
+canonical NAS summary: /data/nas/tuzidong-video-matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
 ```
 
 任务支持断点续跑；已经存在且通过 manifest 完整性检查的目录会自动跳过。接手时先读取汇总 JSON，不要仅凭 `tmux` 会话是否存在判断成功。
