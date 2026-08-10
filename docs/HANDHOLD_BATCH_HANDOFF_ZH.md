@@ -64,6 +64,74 @@ NAS 迁移校验结果：`1,828` 个文件、`488` 个目录、`32,518,840,604` 
 /data/yanye_matting/outputs/bond-matting/
 ```
 
+## 2026-08-10 CBT 发布与恢复副本
+
+本批 56 条牵手视频已作为 release `corridorkey-adaptive-v1-20260810` 接入当前 CBT。App 的播放契约没有改变：后端仍在 `GET /api/v1/bonds/touch-config` 的 `items[handhold].alpha_packed_url` 返回左右分屏的 RGB+Alpha Packed MP4，端上继续使用现有的 Packed MP4 解码与透明合成逻辑，不需要改成 WebP，也不需要另发 App 包。
+
+发布结果：
+
+| 项目 | 结果 |
+|---|---:|
+| 发布到 CBT OSS | 56 / 56 |
+| CBT 正式角色绑定 | 56 / 56 |
+| OSS/CDN HEAD 校验 | 56 / 56 |
+| CBT `touch-config` 接口回读 | 56 / 56 |
+| 接口返回 URL 与发布清单一致 | 56 / 56 |
+| 发布错误 | 0 |
+| CBT OSS bucket | `tzd-ali-sh-prod-all-oss` |
+
+OSS 使用内容寻址对象：
+
+```text
+/assets/content/sha256/<sha256前2位>/<sha256>.mp4
+```
+
+因此本次发布不会覆盖旧视频对象。角色绑定切到新 SHA-256 路径后，旧对象仍可按照回滚清单找回。
+
+### 两份 NAS 副本
+
+两套环境都挂载为 `/data/nas`，但背后是不同的 NAS。交接时必须同时看 NFS 地址，不能只看逻辑路径。
+
+1. 完整恢复母版（开发环境 NAS，长期主备份）
+
+```text
+NFS: 0322204wbddcx0xs679-bqs12.cn-shanghai.nas.aliyuncs.com:/
+目录: /data/nas/tuzidong-video-matting/releases/cbt/handhold/corridorkey-adaptive-v1-20260810/
+内容: 56 条 × 5 个运行时文件 = 280 个文件
+大小: 740,913,850 bytes
+```
+
+每条包含 Packed MP4、透明 WebP、首帧 WebP、残绿评分和单条 manifest。文件均为独立物理副本，不是软链接或硬链接，并已逐文件做 SHA-256 校验。
+
+2. CBT 就近恢复副本（CBT NAS）
+
+```text
+NFS: 0321abikkigklvh5oon-ifh11.cn-shanghai.nas.aliyuncs.com:/
+目录: /data/nas/tuzidong-video-matting/releases/cbt/handhold/corridorkey-adaptive-v1-20260810/
+内容: 56 个正式 Packed MP4 + 发布、校验和回滚清单
+Packed MP4 大小: 243,637,813 bytes
+```
+
+CBT NAS 根目录中的关键文件：
+
+| 文件 | 用途 |
+|---|---|
+| `source_release_manifest.json` | 56 条源文件的大小、SHA-256、媒体参数和完整母版相对路径 |
+| `publication_plan.json` | 源 clip、源角色、CBT 正式角色、旧绑定和待发布哈希的一一映射 |
+| `publication_progress.json` | 逐条上传、DB 回读与 CDN 校验结果；支持断点续跑 |
+| `cbt_binding_manifest.json` | 最终新旧绑定；恢复与回滚的主依据 |
+| `cbt_handhold_catalog_before.tsv` | 发布前 CBT 全部 59 条牵手资产快照 |
+| `verification_summary.json` | 56 条 CBT 接口端到端验收汇总 |
+| `publish_cbt_handhold_release.py` | 本次实际使用并已验证可幂等重跑的发布脚本 |
+
+### 恢复与回滚原则
+
+- 新视频丢失或被工作流覆盖时，优先从 CBT NAS 的 `assets/<clip-id>/main_video_alpha_packed_corridorkey.mp4` 恢复；需要 WebP、评分或重新封装时，从完整恢复母版取回。
+- 角色绑定误改时，以 `cbt_binding_manifest.json` 中该角色的 `previous_binding` 恢复旧的 `web_path` 和 `oss_url`。旧 OSS 对象是内容寻址对象，不需要重新抠图或重新编码。
+- 沈凛在本次发布前没有正式 `interaction_video/hold_hand` 记录，因此他的 `previous_binding` 为 `null`；其他 55 条均保留了发布前绑定。
+- 发布脚本默认只做 dry-run；写入 CBT 必须同时传 `--apply` 和完全一致的 `--confirm corridorkey-adaptive-v1-20260810`。脚本会校验本地 SHA-256、逐条回读 DB 并验证 CDN，失败即停止，重跑会跳过已经验证完成的条目。
+- 不要通过 `python -m http.server --bind 0.0.0.0` 或其他临时目录型 HTTP 服务传输、预览这些资产。跨环境传输使用 NAS；用户侧预览优先使用稳定的 `file://` 页面或现有受控服务。
+
 ## 开发机和主目录
 
 - 开发机：`tzd-ali-sh-dev-all-gpu-1`
