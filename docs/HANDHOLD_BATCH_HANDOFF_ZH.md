@@ -17,7 +17,19 @@
 | 推理报错 | 0 条 |
 | 推理结束时间 | 2026-08-06 17:03:07 CST |
 
-这里的“完成”指每条视频均已生成 CorridorKey 的前景 EXR 和 Alpha EXR。**新的前端可直接使用版本尚未整批封装**，因此不能把本批状态理解为 Packed MP4、透明 WebP 已经全部交付。
+这里的“完成”指每条视频均已生成 CorridorKey 的前景 EXR 和 Alpha EXR。最终 Packed MP4、透明 WebP 是否全部交付，应以文末所列批次汇总 JSON 的实时 `status` 和数量为准。
+
+### 2026-08-10 最终封装任务
+
+全批自适应去绿与运行时资产封装已于 2026-08-10 启动：
+
+```text
+tmux session: corridor_hand_package_20260810
+log: /data/yanye_matting/experiments/corridorkey_ab_20260805/corridor_hand_package_20260810.log
+summary: /data/yanye_matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
+```
+
+任务可断点续跑；已经存在且通过 manifest 完整性检查的目录会自动跳过。接手时先读取汇总 JSON，不要仅凭 `tmux` 会话是否存在判断成功。
 
 ## 开发机和主目录
 
