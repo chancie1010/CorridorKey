@@ -132,6 +132,21 @@ uv run python scripts/package_adaptive_web_assets.py \
 
 脚本默认使用中档边缘去绿；检测到残余绿色超过阈值时自动切换强档，并把判定依据写入 `residual_green_score.json`。
 
+全批断点续跑命令：
+
+```bash
+python scripts/package_adaptive_web_batch.py \
+  --clips-root /data/yanye_matting/experiments/corridorkey_ab_20260805/CorridorKey/ClipsForInference \
+  --output-root /data/yanye_matting/outputs/bond-matting \
+  --variant corridorkey_adaptive_v1
+```
+
+进度与最终汇总写入：
+
+```text
+/data/yanye_matting/outputs/bond-matting/_corridorkey_adaptive_v1_batch_summary.json
+```
+
 ## 接手验收命令
 
 在开发机执行：

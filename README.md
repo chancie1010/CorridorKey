@@ -4,6 +4,8 @@
 
 > **Batch handoff:** The verified 56-clip handhold batch storage layout and delivery status are recorded in [牵手视频 CorridorKey 批次交接（中文）](docs/HANDHOLD_BATCH_HANDOFF_ZH.md).
 
+> **Batch packager:** Resume-safe batch packaging is available in [`scripts/package_adaptive_web_batch.py`](scripts/package_adaptive_web_batch.py).
+
 
 https://github.com/user-attachments/assets/1fb27ea8-bc91-4ebc-818f-5a3b5585af08
 
