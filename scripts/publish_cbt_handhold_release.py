@@ -190,10 +190,15 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
     from asset_manager import auth
 
     session = requests.Session()
-    session.cookies.set(
-        auth.AUTH_SESSION_COOKIE,
-        auth.make_auth_token(auth.AUTH_USERNAME),
-    )
+    # Send the signed human session cookie explicitly.  A domain-less cookie
+    # stored in RequestsCookieJar is not emitted consistently by the older
+    # requests/http.cookiejar stack on CBT when posting to 127.0.0.1.
+    auth_headers = {
+        "Cookie": (
+            f"{auth.AUTH_SESSION_COOKIE}="
+            f"{auth.make_auth_token(auth.AUTH_USERNAME)}"
+        )
+    }
     progress_path = release_root / "publication_progress.json"
     progress = load_progress(progress_path, release_id)
     completed = progress["items"]
@@ -211,6 +216,19 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
             print(f"[{index}/{len(validated)}] resume-ok {clip_id}", flush=True)
             continue
 
+        previous_binding = item.get("previous_binding") or {}
+        previous_web_path = str(previous_binding.get("web_path") or "")
+        if (
+            binding
+            and binding.get("web_path") != expected_web_path
+            and previous_web_path
+            and binding.get("web_path") != previous_web_path
+        ):
+            raise RuntimeError(
+                f"CBT binding drifted after release planning for {clip_id}: "
+                f"expected previous {previous_web_path!r}, got {binding.get('web_path')!r}"
+            )
+
         operation = "already_current"
         response_payload: dict[str, Any] | None = None
         if not binding or binding.get("web_path") != expected_web_path:
@@ -218,6 +236,7 @@ def publish(args: argparse.Namespace) -> dict[str, Any]:
             with asset_path.open("rb") as stream:
                 response = session.post(
                     f"{args.service_url.rstrip('/')}/api/assets/replace",
+                    headers=auth_headers,
                     data={
                         "character_id": character_id,
                         "slot_key": args.slot_key,

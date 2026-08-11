@@ -173,7 +173,14 @@ def package_assets(
     fps: float,
     webp_fps: float,
     ffmpeg: str,
+    packed_alpha_mode: str = "premultiplied",
+    packed_crf: int = 15,
 ) -> dict[str, object]:
+    if packed_alpha_mode not in {"premultiplied", "straight"}:
+        raise ValueError(f"Unsupported packed alpha mode: {packed_alpha_mode}")
+    if not 0 <= packed_crf <= 51:
+        raise ValueError(f"Packed CRF must be between 0 and 51: {packed_crf}")
+
     fg_dir = clip_dir / "Output" / "FG"
     matte_dir = clip_dir / "Output" / "Matte"
     score = score_residual_green(fg_dir, matte_dir)
@@ -215,13 +222,22 @@ def package_assets(
         str(matte_dir / "%05d.exr"),
     ]
 
-    packed_filter = ";".join(
-        [
-            _base_filter(profile, matte_outputs=4),
+    if packed_alpha_mode == "straight":
+        packed_rgb_filters = [
+            "[despill]format=gbrp[left]",
+            "[ma]nullsink",
+        ]
+    else:
+        packed_rgb_filters = [
             f"color=c=black:s={width}x{height}:r={fps}[black]",
             "[black]format=gbrp[black3]",
             "[ma]format=gbrp[mask3]",
             "[black3][despill][mask3]maskedmerge[left]",
+        ]
+    packed_filter = ";".join(
+        [
+            _base_filter(profile, matte_outputs=4),
+            *packed_rgb_filters,
             "[avis]format=gbrp[alpha3]",
             "[left][alpha3]hstack=inputs=2,format=yuv420p[out]",
         ]
@@ -240,7 +256,7 @@ def package_assets(
             "-preset",
             "medium",
             "-crf",
-            "15",
+            str(packed_crf),
             "-movflags",
             "+faststart",
             str(packed),
@@ -314,6 +330,8 @@ def package_assets(
         "despill": {"score": score, "profile": asdict(profile)},
         "outputs": {
             "packed_mp4": packed.name,
+            "packed_alpha_mode": packed_alpha_mode,
+            "packed_crf": packed_crf,
             "transparent_webp": animation.name,
             "preview_webp": preview.name,
             "webp_fps": webp_fps,
@@ -332,6 +350,13 @@ def main() -> None:
     parser.add_argument("--fps", type=float, default=24.0)
     parser.add_argument("--webp-fps", type=float, default=18.0)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument(
+        "--packed-alpha-mode",
+        choices=("premultiplied", "straight"),
+        default="premultiplied",
+        help="RGB contract for the left half; the current native shader expects straight RGB",
+    )
+    parser.add_argument("--packed-crf", type=int, default=15)
     args = parser.parse_args()
 
     ffmpeg = shutil.which(args.ffmpeg)
@@ -345,6 +370,8 @@ def main() -> None:
         fps=args.fps,
         webp_fps=args.webp_fps,
         ffmpeg=ffmpeg,
+        packed_alpha_mode=args.packed_alpha_mode,
+        packed_crf=args.packed_crf,
     )
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
 

@@ -34,7 +34,7 @@
 | tiled inference | 关闭 |
 | screen color | 明确指定 `green` |
 | WebP | 18 fps，quality 75 |
-| Packed MP4 | 源帧率，H.264 CRF 15，`yuv420p` |
+| Packed MP4 | 源帧率，`yuv420p`；基线版 CRF 15，Hybrid 清晰版 straight RGB + CRF 10 |
 
 对于约 5 秒、121 帧的 1080×1920 输入，RTX 5090 上 CorridorKey 模型阶段实测约 3 分钟。不同分辨率、驱动和并发负载会改变耗时。
 
@@ -160,6 +160,38 @@ uv run python scripts/package_adaptive_web_assets.py \
 ```
 
 Packed MP4 的左半边是已经去绿的 RGB，右半边是灰度 Alpha。前端按左右各一半采样，使用右半边控制左半边透明度。透明 WebP 可直接叠在任意背景上播放。
+
+## 5.1 清晰度优化：Hybrid RGB
+
+CorridorKey 的 Alpha 对发丝、半透明边缘和运动模糊更可靠，但模型重建整个人物的 RGB 时可能软化脸部与衣服纹理。牵手视频的清晰版采用 Hybrid RGB：
+
+1. Alpha 完全沿用 CorridorKey 的 `Matte`，不重新猜边界；
+2. 发丝、轮廓和半透明区域继续使用 CorridorKey 的 `FG`；
+3. 仅在 `Alpha >= 0.90` 且距离轮廓足够远的安全实心区域逐渐恢复原始绿幕视频 RGB；
+4. 4–12 像素的过渡带使用 smoothstep 平滑混合，避免出现硬接缝；
+5. 原始 RGB 先做非模糊型去绿，再沿用自动中档 / 强档边缘去绿；
+6. 最终 Packed MP4 使用 straight RGB + Alpha、H.264 CRF 10。
+
+对应脚本：
+
+```bash
+python scripts/build_hybrid_rgb_clip.py \
+  --source-video <clip>/Input.mp4 \
+  --corridorkey-fg-dir <clip>/Output/FG \
+  --matte-dir <clip>/Output/Matte \
+  --output-clip-dir <temporary-hybrid-clip>
+
+python scripts/package_adaptive_web_assets.py \
+  --clip-dir <temporary-hybrid-clip> \
+  --source-video <clip>/Input.mp4 \
+  --output-dir <nas-output>/corridorkey_hybrid_rgb_v1 \
+  --packed-alpha-mode straight \
+  --packed-crf 10
+```
+
+这里的 `straight` 很重要：当前端上 shader 会在合成阶段执行一次 `RGB × Alpha`。如果打包时提前把 RGB 乘过 Alpha，端上再次相乘会使边缘近似变成 `Alpha²`，细发丝和软边会被额外压暗。
+
+批量发布时使用正式角色审计清单驱动 `scripts/package_hybrid_handhold_batch.py`，不要直接遍历历史素材目录。Hybrid EXR 只作为开发机临时计算数据；最终 MP4、WebP、manifest、发布清单和回滚清单必须保存到 NAS。
 
 ## 6. 每条视频的验收项
 

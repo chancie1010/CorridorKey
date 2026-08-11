@@ -1,5 +1,79 @@
 # 牵手视频 CorridorKey 批次交接
 
+## 2026-08-11 当前正式版本：Hybrid RGB v1
+
+当前 CBT 的 58 个正式牵手角色已经全部切换到 release `corridorkey-hybrid-rgb-v1-20260811`。这版保留 CorridorKey 的发丝和半透明 Alpha，只在安全实心区域恢复源绿幕视频的清晰 RGB；最终仍封装为 App 现有的左右 RGB+Alpha Packed MP4，因此没有改变接口、播放器、shader 或发布包。
+
+完整流程：
+
+```text
+绿幕源视频
+  -> BiRefNet General 生成粗 AlphaHint
+  -> CorridorKey 时序推理生成 FG EXR + Matte EXR
+  -> 边缘残绿评分：默认中档，超过阈值自动切强档
+  -> Hybrid RGB：边缘沿用 CorridorKey FG，安全实心区恢复源 RGB
+  -> straight RGB + Alpha、H.264 yuv420p、CRF 10 左右分屏 MP4
+  -> Asset Manager 上传内容寻址 OSS 对象并切换 CBT character_assets 绑定
+```
+
+“straight RGB”不能改成预乘 Alpha：现有 App shader 会在合成时执行一次 `RGB × Alpha`。如果封装阶段先乘一次，端上会再次相乘，发丝和软边会变成近似 `Alpha²` 而发暗。
+
+全批结果：
+
+| 项目 | 结果 |
+|---|---:|
+| 正式角色 | 58 |
+| Hybrid RGB 生成完成 | 58 / 58 |
+| 生成失败 | 0 |
+| 输出媒体参数与上一正式版一致 | 58 / 58 |
+| CBT 绑定发布 | 58 / 58 |
+| CBT 数据库 SHA 与 release 一致 | 58 / 58 |
+| 源角色 / 正式角色映射一致 | 58 / 58 |
+| OSS/CDN HEAD 与文件大小一致 | 58 / 58 |
+| 正式清单外历史记录 | 2 |
+
+两条清单外记录仍是已删除角色留下的历史孤儿资产。本次没有删除旧数据库记录、旧 release 或旧 OSS 内容寻址对象，以便随时按清单回滚。
+
+单条正式成品位于开发环境 NAS：
+
+```text
+/data/nas/tuzidong-video-matting/outputs/bond-matting/<clip-id>/corridorkey_hybrid_rgb_v1/
+```
+
+每条包含 Packed MP4、透明动画 WebP、首帧 WebP、残绿评分、基础 manifest 和 Hybrid manifest。批次汇总与输出验收：
+
+```text
+/data/nas/tuzidong-video-matting/outputs/bond-matting/_corridorkey_hybrid_rgb_v1_batch_summary.json
+/data/nas/tuzidong-video-matting/outputs/bond-matting/_corridorkey_hybrid_rgb_v1_verification.json
+```
+
+完整 release 在开发环境 NAS 与 CBT NAS 各保留一份，逻辑路径相同：
+
+```text
+/data/nas/tuzidong-video-matting/releases/cbt/handhold/corridorkey-hybrid-rgb-v1-20260811/
+```
+
+| 副本 | NFS | 用途 |
+|---|---|---|
+| 开发环境 NAS | `0322204wbddcx0xs679-bqs12.cn-shanghai.nas.aliyuncs.com:/` | 长期主备份、跨机器恢复和完整交接 |
+| CBT NAS | `0321abikkigklvh5oon-ifh11.cn-shanghai.nas.aliyuncs.com:/` | CBT 就近恢复和发布审计 |
+
+release 包含 348 个运行时文件，共 `1,201,282,645` bytes。两份副本已经对关键清单和脚本做 SHA-256 一致性校验，并统一锁为目录 `0755`、文件 `0444`。
+
+关键交接文件：
+
+| 文件 | 用途 |
+|---|---|
+| `publication_plan.json` | 58 条源 clip、正式角色、旧绑定和新 SHA 的发布计划 |
+| `publication_progress.json` | 逐条发布、DB 回读和 CDN 校验记录，支持断点续跑 |
+| `cbt_binding_manifest.json` | 最终新旧绑定；逐角色回滚的主依据 |
+| `cbt_final_audit.json` | 发布完成后的独立 DB、映射和 CDN 58/58 验收 |
+| `output_verification.json` | 新旧媒体宽高、帧率、帧数和时长一致性验收 |
+| `publish_cbt_handhold_release.py` | 默认 dry-run、显式确认后才允许写 CBT 的幂等发布脚本 |
+| `audit_published_cbt_handhold_release.py` | 可重复执行的最终 CBT 独立验收脚本 |
+
+App 继续通过 `GET /api/v1/bonds/touch-config` 获取 `items[handhold].alpha_packed_url`。后端每次从 `character_assets` 解析当前绑定，不需要更新 App 代码，也不需要把透明 WebP 接进播放器。2026-08-10 的 Adaptive v1 基础 release 和两个补丁继续保留，只作为回滚版本。
+
 ## 交接结论
 
 截至 2026-08-06 22:40 CST，本批牵手视频的 **CorridorKey 模型推理已经完成**：

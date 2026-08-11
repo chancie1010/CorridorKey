@@ -1,6 +1,6 @@
 import pytest
 
-from scripts.package_adaptive_web_assets import converted_frame_count, sample_indices, select_profile
+from scripts.package_adaptive_web_assets import converted_frame_count, package_assets, sample_indices, select_profile
 
 
 def test_medium_is_the_default_profile() -> None:
@@ -63,3 +63,31 @@ def test_converted_frame_count_rejects_invalid_inputs(
 ) -> None:
     with pytest.raises(ValueError):
         converted_frame_count(frame_count, source_fps, target_fps)
+
+
+@pytest.mark.parametrize("mode", ["unknown", "", "straight-alpha"])
+def test_package_rejects_unknown_packed_alpha_mode(tmp_path, mode: str) -> None:
+    with pytest.raises(ValueError, match="Unsupported packed alpha mode"):
+        package_assets(
+            clip_dir=tmp_path,
+            output_dir=tmp_path / "out",
+            source_video=None,
+            fps=24.0,
+            webp_fps=18.0,
+            ffmpeg="ffmpeg",
+            packed_alpha_mode=mode,
+        )
+
+
+@pytest.mark.parametrize("crf", [-1, 52])
+def test_package_rejects_out_of_range_packed_crf(tmp_path, crf: int) -> None:
+    with pytest.raises(ValueError, match="Packed CRF"):
+        package_assets(
+            clip_dir=tmp_path,
+            output_dir=tmp_path / "out",
+            source_video=None,
+            fps=24.0,
+            webp_fps=18.0,
+            ffmpeg="ffmpeg",
+            packed_crf=crf,
+        )
