@@ -2,7 +2,7 @@
 
 > **Fork production notes:** This fork includes a documented RTX 5090 character-video workflow with adaptive medium/strong edge despill and web-runtime packaging. See [角色视频生产流程（中文）](docs/PRODUCTION_WORKFLOW_ZH.md). The helper script is [`scripts/package_adaptive_web_assets.py`](scripts/package_adaptive_web_assets.py).
 
-> **Batch handoff:** The verified 56-clip handhold batch storage layout and delivery status are recorded in [牵手视频 CorridorKey 批次交接（中文）](docs/HANDHOLD_BATCH_HANDOFF_ZH.md).
+> **Production handoff:** The complete Hybrid RGB algorithm, machines, source/output paths, CBT replacement target, reproduction commands, verification, and rollback procedure are recorded in [CorridorKey Hybrid RGB 抠图方案完整交接（中文）](docs/HYBRID_RGB_MATTING_HANDOFF_ZH.md). Historical batch details remain in [牵手视频 CorridorKey 批次交接（中文）](docs/HANDHOLD_BATCH_HANDOFF_ZH.md).
 
 > **Batch packager:** Resume-safe batch packaging is available in [`scripts/package_adaptive_web_batch.py`](scripts/package_adaptive_web_batch.py).
 

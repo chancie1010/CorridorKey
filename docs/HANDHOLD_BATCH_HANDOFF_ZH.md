@@ -1,5 +1,7 @@
 # 牵手视频 CorridorKey 批次交接
 
+> 新同事复现新素材时，请优先阅读 [`HYBRID_RGB_MATTING_HANDOFF_ZH.md`](HYBRID_RGB_MATTING_HANDOFF_ZH.md)。本文保留 2026-08-06 至 2026-08-11 批次历史、数量和旧版 release 细节。
+
 ## 2026-08-11 当前正式版本：Hybrid RGB v1
 
 当前 CBT 的 58 个正式牵手角色已经全部切换到 release `corridorkey-hybrid-rgb-v1-20260811`。这版保留 CorridorKey 的发丝和半透明 Alpha，只在安全实心区域恢复源绿幕视频的清晰 RGB；最终仍封装为 App 现有的左右 RGB+Alpha Packed MP4，因此没有改变接口、播放器、shader 或发布包。

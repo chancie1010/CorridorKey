@@ -71,8 +71,13 @@ def audit(args: argparse.Namespace) -> dict[str, Any]:
         (root / "cbt_binding_manifest.json").read_text(encoding="utf-8")
     )
     items = list(plan.get("items") or [])
-    if len(items) != 58 or int(binding_manifest.get("item_count") or 0) != len(items):
-        raise RuntimeError("expected a complete 58-item publication")
+    expected_items = int(plan.get("item_count") or 0)
+    if (
+        expected_items <= 0
+        or len(items) != expected_items
+        or int(binding_manifest.get("item_count") or 0) != expected_items
+    ):
+        raise RuntimeError("publication plan and binding manifest item counts are inconsistent")
 
     targets = [str(item["target_character_id"]) for item in items]
     target_sql = quoted_ids(targets)
@@ -174,7 +179,7 @@ WHERE asset_type = 'interaction_video'
 """,
     )
     payload = {
-        "format": "corridorkey-cbt-handhold-final-audit.v1",
+        "format": "corridorkey-cbt-handhold-final-audit.v2",
         "release_id": plan["release_id"],
         "audited_at": utc_now(),
         "expected_items": len(items),
@@ -182,8 +187,8 @@ WHERE asset_type = 'interaction_video'
         "mapping_matched": sum(item["mapping_ok"] for item in audit_items),
         "cdn_matched": sum(item["cdn_ok"] for item in audit_items),
         "total_cbt_handhold_rows": int(total_rows[0]["count"]),
-        "formal_items": len(items),
-        "historical_rows_outside_formal_inventory": int(total_rows[0]["count"]) - len(items),
+        "release_items": len(items),
+        "rows_outside_release_scope": int(total_rows[0]["count"]) - len(items),
         "failed": len(failures),
         "failures": failures,
         "items": audit_items,

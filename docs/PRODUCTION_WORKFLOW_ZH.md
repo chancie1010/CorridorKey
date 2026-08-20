@@ -1,5 +1,7 @@
 # CorridorKey 角色视频生产流程（RTX 5090 / Web 运行时）
 
+> 本文侧重算法参数。机器、素材来源、两套 NAS、CBT 替换路径、从新素材到发布回滚的完整操作请见 [`HYBRID_RGB_MATTING_HANDOFF_ZH.md`](HYBRID_RGB_MATTING_HANDOFF_ZH.md)。
+
 本文记录本 Fork 在角色绿幕视频上的实际生产方案。目标是保留发丝、半透明边缘和轻微运动模糊，同时把结果打包成前端可以直接使用的两类资产：
 
 - 左侧前景色、右侧灰度 Alpha 的 H.264 MP4；

@@ -39,16 +39,39 @@ def write_new_json(path: Path, payload: dict[str, Any]) -> None:
         stream.write("\n")
 
 
-def load_previous_bindings(release_roots: list[Path]) -> dict[str, dict[str, Any]]:
-    result: dict[str, dict[str, Any]] = {}
+def load_previous_bindings(
+    release_roots: list[Path],
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    """Index prior bindings by both clip and formal CBT character identity.
+
+    A newly generated source may have a new clip id even though it replaces the
+    same formal character.  The character index keeps that normal replacement
+    case reproducible while the clip index remains compatible with old plans.
+    """
+
+    by_clip: dict[str, dict[str, Any]] = {}
+    by_character: dict[str, dict[str, Any]] = {}
     for release_root in release_roots:
         payload = json.loads((release_root / "cbt_binding_manifest.json").read_text(encoding="utf-8"))
         for item in payload.get("items") or []:
             clip_id = str(item["clip_id"])
             binding = item.get("new_binding")
             if binding:
-                result[clip_id] = binding
-    return result
+                by_clip[clip_id] = binding
+                character_id = str(
+                    item.get("target_character_id")
+                    or item.get("character_id")
+                    or binding.get("character_id")
+                    or ""
+                )
+                if character_id:
+                    existing = by_character.get(character_id)
+                    if existing and existing.get("web_path") != binding.get("web_path"):
+                        raise RuntimeError(
+                            f"conflicting previous bindings for character {character_id}"
+                        )
+                    by_character[character_id] = binding
+    return by_clip, by_character
 
 
 def build(args: argparse.Namespace) -> dict[str, Any]:
@@ -58,7 +81,14 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     items = list(audit.get("items") or [])
     if len(items) != int(audit.get("expected_formal_assets") or 0):
         raise RuntimeError("formal audit item count is inconsistent")
-    previous = load_previous_bindings(args.previous_release_root)
+    previous_by_clip, previous_by_character = load_previous_bindings(args.previous_release_root)
+    previous: dict[str, dict[str, Any]] = {}
+    for item in items:
+        clip_id = str(item["clip_id"])
+        character_id = str(item["character_id"])
+        binding = previous_by_character.get(character_id) or previous_by_clip.get(clip_id)
+        if binding:
+            previous[clip_id] = binding
     missing_previous = sorted(str(item["clip_id"]) for item in items if str(item["clip_id"]) not in previous)
     if missing_previous:
         raise RuntimeError(f"missing previous CBT bindings for: {missing_previous}")
@@ -138,9 +168,15 @@ def build(args: argparse.Namespace) -> dict[str, Any]:
     }
     write_new_json(args.release_root / "publication_plan.json", plan)
     write_new_json(args.release_root / "release_manifest.json", manifest)
+    inventory_target = args.release_root / "source_formal_inventory.json"
+    shutil.copy2(args.audit, inventory_target)
+    os.chmod(inventory_target, 0o444)
     publisher_target = args.release_root / "publish_cbt_handhold_release.py"
     shutil.copy2(args.publisher_script, publisher_target)
     os.chmod(publisher_target, 0o444)
+    audit_target = args.release_root / "audit_published_cbt_handhold_release.py"
+    shutil.copy2(args.audit_script, audit_target)
+    os.chmod(audit_target, 0o444)
     return {
         "release_id": args.release_id,
         "release_root": str(args.release_root),
@@ -162,6 +198,11 @@ def parse_args() -> argparse.Namespace:
         "--publisher-script",
         type=Path,
         default=Path(__file__).with_name("publish_cbt_handhold_release.py"),
+    )
+    parser.add_argument(
+        "--audit-script",
+        type=Path,
+        default=Path(__file__).with_name("audit_published_cbt_handhold_release.py"),
     )
     return parser.parse_args()
 

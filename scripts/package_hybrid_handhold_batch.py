@@ -21,6 +21,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+import cv2
+
 try:
     from scripts.build_hybrid_rgb_clip import HybridSettings, build_hybrid_clip
     from scripts.package_adaptive_web_assets import package_assets
@@ -87,6 +89,19 @@ def output_is_complete(output_dir: Path) -> bool:
     )
 
 
+def video_fps(path: Path) -> float:
+    capture = cv2.VideoCapture(str(path))
+    if not capture.isOpened():
+        raise ValueError(f"failed to open source video for FPS detection: {path}")
+    try:
+        fps = float(capture.get(cv2.CAP_PROP_FPS))
+    finally:
+        capture.release()
+    if fps <= 0:
+        raise ValueError(f"invalid source FPS for {path}: {fps}")
+    return fps
+
+
 def build_one(
     *,
     clip_id: str,
@@ -94,6 +109,7 @@ def build_one(
     output_root: Path,
     intermediate_root: Path,
     ffmpeg: str,
+    fps_override: float | None,
 ) -> dict[str, Any]:
     started = time.monotonic()
     final_dir = output_root / clip_id / VARIANT
@@ -117,6 +133,7 @@ def build_one(
     staging.mkdir(parents=True)
 
     try:
+        source_fps = fps_override or video_fps(raw_clip / "Input.mp4")
         hybrid = build_hybrid_clip(
             source_video=raw_clip / "Input.mp4",
             corridorkey_fg_dir=raw_clip / "Output" / "FG",
@@ -128,7 +145,7 @@ def build_one(
             clip_dir=work_dir,
             output_dir=staging,
             source_video=raw_clip / "Input.mp4",
-            fps=24.0,
+            fps=source_fps,
             webp_fps=18.0,
             ffmpeg=ffmpeg,
             packed_alpha_mode="straight",
@@ -149,6 +166,7 @@ def build_one(
             "raw_clip": str(raw_clip),
             "output_dir": str(final_dir),
             "frame_count": hybrid["frame_count"],
+            "source_fps": source_fps,
             "mean_source_rgb_weight": hybrid["mean_source_rgb_weight"],
             "despill_profile": packaged["despill"]["profile"]["name"],
             "elapsed_seconds": round(time.monotonic() - started, 3),
@@ -200,6 +218,7 @@ def run(args: argparse.Namespace) -> dict[str, Any]:
                 output_root=args.output_root,
                 intermediate_root=args.intermediate_root,
                 ffmpeg=args.ffmpeg,
+                fps_override=args.fps,
             )
             summary["completed"].append(result)
             print(f"[{index}/{len(clip_ids)}] {result['status']} {clip_id}", flush=True)
@@ -231,6 +250,11 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--intermediate-root", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--ffmpeg", default="ffmpeg")
+    parser.add_argument(
+        "--fps",
+        type=float,
+        help="Optional batch-wide FPS override; default reads each source video",
+    )
     parser.add_argument("--shard-count", type=int, default=1)
     parser.add_argument("--shard-index", type=int, default=0)
     return parser.parse_args()
